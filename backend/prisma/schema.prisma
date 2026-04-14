@@ -1,0 +1,148 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Company {
+  id          String   @id @default(cuid())
+  name        String
+  timezone    String   @default("Asia/Tashkent")
+  currency    String   @default("UZS")
+  logoUrl     String?
+  inviteCode  String   @unique @default(cuid())
+  createdAt   DateTime @default(now())
+
+  users         User[]
+  telegramUsers TelegramUser[]
+  categories    Category[]
+  transactions  Transaction[]
+  budgetLimits  BudgetLimit[]
+
+  @@map("companies")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  companyId String
+  googleId  String   @unique
+  email     String   @unique
+  name      String
+  avatarUrl String?
+  role      Role     @default(VIEWER)
+  createdAt DateTime @default(now())
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@map("users")
+}
+
+model TelegramUser {
+  id         String   @id @default(cuid())
+  companyId  String
+  telegramId String   @unique
+  username   String?
+  firstName  String
+  language   Language @default(uz)
+  createdAt  DateTime @default(now())
+
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  botSessions BotSession[]
+
+  @@map("telegram_users")
+}
+
+model Category {
+  id          String          @id @default(cuid())
+  companyId   String
+  name        String
+  type        TransactionType
+  color       String          @default("#6366f1")
+  icon        String          @default("tag")
+  isDefault   Boolean         @default(false)
+  order       Int             @default(0)
+  createdAt   DateTime        @default(now())
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  budgetLimits BudgetLimit[]
+
+  @@map("categories")
+}
+
+model Transaction {
+  id          String          @id @default(cuid())
+  companyId   String
+  createdById String?
+  type        TransactionType
+  amount      BigInt
+  categoryId  String
+  date        DateTime
+  note        String?
+  source      Source          @default(WEB)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  category  Category @relation(fields: [categoryId], references: [id])
+
+  @@index([companyId, date])
+  @@index([companyId, categoryId])
+  @@map("transactions")
+}
+
+model BudgetLimit {
+  id          String   @id @default(cuid())
+  companyId   String
+  categoryId  String
+  month       String   // e.g. "2026-04"
+  limitAmount BigInt
+  createdAt   DateTime @default(now())
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, categoryId, month])
+  @@map("budget_limits")
+}
+
+model BotSession {
+  id             String       @id @default(cuid())
+  telegramUserId String       @unique
+  state          String       @default("idle")
+  context        Json         @default("{}")
+  updatedAt      DateTime     @updatedAt
+
+  telegramUser TelegramUser @relation(fields: [telegramUserId], references: [id], onDelete: Cascade)
+
+  @@map("bot_sessions")
+}
+
+enum Role {
+  ADMIN
+  VIEWER
+}
+
+enum Language {
+  uz
+  ru
+  en
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum Source {
+  BOT
+  WEB
+}
